@@ -58,6 +58,11 @@
   .ok{color:var(--grn);font-weight:700}.bad{color:var(--red);font-weight:700}.warn{color:var(--amb);font-weight:700}
   .check{margin-top:14px;font-size:13.5px;line-height:1.75;border-top:1px dashed var(--line2);padding-top:14px}
   .rowbtns{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+  .symbols{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
+  .sym{background:linear-gradient(180deg,#0c1626,#080e18);border:1px solid var(--line);border-radius:8px;padding:15px 16px;display:grid;gap:3px}
+  .sym-t{font-family:var(--mono);font-weight:700;letter-spacing:.08em;color:var(--grn);font-size:13px}
+  .sym-nav{font-family:var(--mono);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+  .sym-sub{color:var(--dim);font-size:11px;letter-spacing:.04em}
   @media(max-width:720px){.wrap{padding:20px 16px 0}h1{font-size:24px}.kv{grid-template-columns:1fr}}
 </style>
 </head>
@@ -72,6 +77,7 @@
   </div>
 </div>
 <div class="sub">Live read of the StockGate contract on Base Sepolia (chainId 84532). Testnet execution with mock stock tokens seeded at live Coinbase Tokenized Stocks NAV prices. Evidence bundles come from the live Coinbase Tokenized Stocks API plus Chainlink NAV feed reads on Base mainnet (read-only). Not a broker; no US-user trading; no returns promised.</div>
+<div class="symbols" id="symbols"></div>
 <div class="grid" id="cards"></div>
 <button id="refresh">Refresh from chain</button>
 
@@ -96,7 +102,9 @@
 (function(){var c=window.STOCKGATE_CONFIG;if(!c)return;
  var items=Object.entries(c.stocks).map(function(e){return '<span><b>'+e[0]+'</b> NAV $'+e[1].nav.toLocaleString()+' <span class="up">▲ seeded</span></span>';}).join('')
   +'<span><b>GATE</b> '+c.gate.slice(0,10)+'…</span><span><b>AGENT</b> '+c.agent.slice(0,10)+'…</span><span>Evidence before execution — ALLOW · REVIEW · BLOCK</span>';
- document.getElementById('tape').innerHTML=items+items;})();
+ document.getElementById('tape').innerHTML=items+items;
+ document.getElementById('symbols').innerHTML=Object.entries(c.stocks).map(function(e){
+  return '<div class="sym"><span class="sym-t">'+e[0]+'</span><span class="sym-nav">$'+e[1].nav.toLocaleString()+'</span><span class="sym-sub">seeded NAV · mock token</span></div>';}).join('');})();
 </script>
 <script>
 const DECISIONS=["NONE","ALLOW","REVIEW","BLOCK"];
