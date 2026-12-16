@@ -5,36 +5,72 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StockGate — Base Sepolia dashboard</title>
 <style>
-  :root { color-scheme: dark; }
-  body { font-family: ui-sans-serif, system-ui, sans-serif; background:#0b0f17; color:#e6edf3; margin:0; padding:24px; }
-  h1 { font-size:22px; margin:0 0 4px; } .sub { color:#8b98a9; margin-bottom:20px; line-height:1.5; max-width:900px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:20px; }
-  .card { background:#121826; border:1px solid #22304a; border-radius:10px; padding:14px; }
-  .card .k { color:#8b98a9; font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
-  .card .v { font-size:18px; margin-top:6px; word-break:break-all; }
-  table { width:100%; border-collapse:collapse; background:#121826; border:1px solid #22304a; border-radius:10px; overflow:hidden; }
-  th,td { padding:8px 10px; text-align:left; font-size:13px; border-bottom:1px solid #1c2740; }
-  th { color:#8b98a9; font-weight:600; }
-  tbody tr { cursor:pointer; } tbody tr:hover { background:#16203a; }
-  .ALLOW{color:#3fb950;font-weight:700}.REVIEW{color:#d29922;font-weight:700}.BLOCK{color:#f85149;font-weight:700}
-  a{color:#58a6ff;text-decoration:none} a:hover{text-decoration:underline}
-  .mono{font-family:ui-monospace,monospace;font-size:12px}
-  button{background:#1f6feb;color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-size:14px}
-  button.secondary{background:#212d45;color:#e6edf3;border:1px solid #33456b}
-  button.small{padding:4px 10px;font-size:12px}
-  input[type=number]{background:#0b0f17;color:#e6edf3;border:1px solid #33456b;border-radius:8px;padding:8px 10px;font-size:14px;width:130px}
-  .note{color:#8b98a9;font-size:13px;margin-top:16px;line-height:1.5;max-width:900px}
-  .panel{background:#121826;border:1px solid #22304a;border-radius:10px;padding:16px;margin-top:24px;max-width:900px}
-  .panel h2{margin:0 0 6px;font-size:17px}
-  .kv{display:grid;grid-template-columns:190px 1fr;gap:6px 14px;margin-top:12px;font-size:13px}
-  .kv .k{color:#8b98a9}
-  .ok{color:#3fb950;font-weight:700}.bad{color:#f85149;font-weight:700}.warn{color:#d29922;font-weight:700}
-  .check{margin-top:10px;font-size:13px;line-height:1.6}
-  .rowbtns{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  /* StockGate terminal identity (2026-12-16): Wall Street desk terminal —
+     near-black blue, phosphor green/amber/red tape, mono numerals, dense grid. */
+  :root{color-scheme:dark;--bg:#05080e;--panel:#0a0f18;--panel2:#0d1420;--line:#1b2740;--line2:#2a3c5f;
+    --txt:#dbe7f5;--mut:#7d90ab;--dim:#54677f;--grn:#00e676;--amb:#ffb300;--red:#ff4757;--blu:#4da3ff;
+    --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  *{box-sizing:border-box}
+  body{font-family:ui-sans-serif,system-ui,'Segoe UI',sans-serif;background:
+    radial-gradient(1100px 480px at 90% -10%,rgba(0,230,118,.07),transparent 55%),
+    radial-gradient(900px 520px at -10% 20%,rgba(77,163,255,.08),transparent 55%),var(--bg);
+    color:var(--txt);margin:0;padding:0 0 56px;-webkit-font-smoothing:antialiased}
+  .tape{overflow:hidden;border-bottom:1px solid var(--line);background:#04060b;padding:8px 0;white-space:nowrap}
+  .tape-track{display:inline-block;animation:tape 36s linear infinite;font-family:var(--mono);font-size:12.5px}
+  .tape span{margin:0 22px;color:var(--mut)} .tape b{color:var(--txt)} .tape .up{color:var(--grn)}
+  @keyframes tape{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  .wrap{max-width:1240px;margin:0 auto;padding:28px 28px 0}
+  .masthead{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;border-bottom:2px solid var(--line2);padding-bottom:18px}
+  .logo{width:52px;height:52px;border:1px solid rgba(0,230,118,.5);border-radius:6px;display:grid;place-items:center;
+    background:linear-gradient(180deg,rgba(0,230,118,.14),rgba(0,230,118,.02));box-shadow:0 0 24px rgba(0,230,118,.18)}
+  h1{font-size:30px;margin:0;letter-spacing:-.02em;line-height:1.05}
+  h1 .gate{color:var(--grn)}
+  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--grn);text-transform:uppercase;margin-bottom:6px}
+  .sub{color:var(--mut);margin:16px 0 22px;line-height:1.65;max-width:960px;font-size:14.5px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:18px}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:8px;padding:16px;position:relative}
+  .card::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,var(--grn),transparent 70%);border-radius:8px 8px 0 0;opacity:.55}
+  .card .k{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.14em;font-family:var(--mono)}
+  .card .v{font-size:19px;margin-top:8px;word-break:break-all;font-weight:650}
+  .tablewrap{border:1px solid var(--line);border-radius:8px;overflow:auto;background:var(--panel)}
+  table{width:100%;border-collapse:collapse;min-width:880px}
+  th,td{padding:11px 14px;text-align:left;font-size:13.5px;border-bottom:1px solid #131e33;font-variant-numeric:tabular-nums}
+  th{color:var(--dim);font-weight:600;font-family:var(--mono);font-size:11px;letter-spacing:.12em;text-transform:uppercase;background:#070c14}
+  tbody tr{cursor:pointer;transition:background .12s} tbody tr:hover{background:rgba(0,230,118,.05)}
+  td:nth-child(3),td:nth-child(4),td:nth-child(7){font-family:var(--mono)}
+  .ALLOW{color:var(--grn);font-weight:800;letter-spacing:.04em}.REVIEW{color:var(--amb);font-weight:800;letter-spacing:.04em}.BLOCK{color:var(--red);font-weight:800;letter-spacing:.04em}
+  a{color:var(--blu);text-decoration:none} a:hover{text-decoration:underline}
+  .mono{font-family:var(--mono);font-size:12px}
+  button{background:linear-gradient(180deg,#00f082,#00c464);color:#02150a;border:0;border-radius:6px;padding:11px 20px;cursor:pointer;
+    font:inherit;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 8px 22px rgba(0,230,118,.22)}
+  button:hover{filter:brightness(1.07)}
+  button.secondary{background:#101a2c;color:var(--txt);border:1px solid var(--line2);box-shadow:none}
+  button.small{padding:5px 12px;font-size:11px}
+  input[type=number]{background:#04070d;color:var(--txt);border:1px solid var(--line2);border-radius:6px;padding:11px 13px;font:inherit;font-size:14px;width:150px;font-family:var(--mono)}
+  input:focus{outline:none;border-color:rgba(0,230,118,.6);box-shadow:0 0 0 3px rgba(0,230,118,.14)}
+  .note{color:var(--mut);font-size:13px;margin-top:18px;line-height:1.7;max-width:960px}
+  .panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:8px;padding:22px;margin-top:26px}
+  .panel h2{margin:0 0 8px;font-size:19px;letter-spacing:-.01em}
+  h2.section{margin:34px 0 14px;font-size:20px;display:flex;align-items:center;gap:12px}
+  h2.section::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line2),transparent)}
+  .kv{display:grid;grid-template-columns:200px 1fr;gap:8px 16px;margin-top:14px;font-size:13.5px}
+  .kv .k{color:var(--dim);font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;padding-top:2px}
+  .ok{color:var(--grn);font-weight:700}.bad{color:var(--red);font-weight:700}.warn{color:var(--amb);font-weight:700}
+  .check{margin-top:14px;font-size:13.5px;line-height:1.75;border-top:1px dashed var(--line2);padding-top:14px}
+  .rowbtns{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+  @media(max-width:720px){.wrap{padding:20px 16px 0}h1{font-size:24px}.kv{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<h1>StockGate — evidence-gated stock trading for AI agents</h1>
+<div class="tape" aria-hidden="true"><div class="tape-track" id="tape"></div></div>
+<div class="wrap">
+<div class="masthead">
+  <div class="logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#00e676" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8"/><path d="M14 6h4v4"/></svg></div>
+  <div>
+    <div class="kicker">Base Sepolia · chainId 84532 · live contract read</div>
+    <h1>Stock<span class="gate">Gate</span> — evidence-gated stock trading for AI agents</h1>
+  </div>
+</div>
 <div class="sub">Live read of the StockGate contract on Base Sepolia (chainId 84532). Testnet execution with mock stock tokens seeded at live Coinbase Tokenized Stocks NAV prices. Evidence bundles come from the live Coinbase Tokenized Stocks API plus Chainlink NAV feed reads on Base mainnet (read-only). Not a broker; no US-user trading; no returns promised.</div>
 <div class="grid" id="cards"></div>
 <button id="refresh">Refresh from chain</button>
@@ -50,11 +86,18 @@
   <div id="verify-out"></div>
 </div>
 
-<h2 style="margin-top:24px">Decisions (receipt-chained audit trail)</h2>
-<table><thead><tr><th>#</th><th>Symbol</th><th>Notional (USDC)</th><th>Ref price ($)</th><th>Decision</th><th>Reason</th><th>Filled (shares)</th><th>Receipt</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<h2 class="section">Decisions (receipt-chained audit trail)</h2>
+<div class="tablewrap"><table><thead><tr><th>#</th><th>Symbol</th><th>Notional (USDC)</th><th>Ref price ($)</th><th>Decision</th><th>Reason</th><th>Filled (shares)</th><th>Receipt</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
 <p class="note">Receipt formula: <span class="mono">receiptHash = keccak256(abi.encode(prevReceiptHash, id, agent, token, notional, refPrice, evidenceDigest, decision, reason, decidedAt))</span>. Each decision's receipt becomes the next decision's <span class="mono">prevReceiptHash</span>, so rewriting history would break the chain. Cross-check on <a href="https://sepolia.basescan.org/address/0xD982083ea3ae470DEF884f74DcccAFd48Be39497" target="_blank" rel="noopener">Basescan Sepolia</a>. Paid evidence access for agents is sketched on the <a href="x402.html">x402 evidence page</a>.</p>
+</div>
 <script src="ethers.min.js"></script>
 <script src="config.js"></script>
+<script>
+(function(){var c=window.STOCKGATE_CONFIG;if(!c)return;
+ var items=Object.entries(c.stocks).map(function(e){return '<span><b>'+e[0]+'</b> NAV $'+e[1].nav.toLocaleString()+' <span class="up">▲ seeded</span></span>';}).join('')
+  +'<span><b>GATE</b> '+c.gate.slice(0,10)+'…</span><span><b>AGENT</b> '+c.agent.slice(0,10)+'…</span><span>Evidence before execution — ALLOW · REVIEW · BLOCK</span>';
+ document.getElementById('tape').innerHTML=items+items;})();
+</script>
 <script>
 const DECISIONS=["NONE","ALLOW","REVIEW","BLOCK"];
 const REASONS=["NONE","OK","INSUFFICIENT_EVIDENCE","OWNER_APPROVAL_REQUIRED","DAILY_CAP_REVIEW","EVIDENCE_CONTRADICTION","NO_EVIDENCE","EVIDENCE_DIGEST_MISMATCH","DUPLICATE_EVIDENCE","EVIDENCE_REUSED","OVER_TRADE_CAP","OVER_SYMBOL_CAP","PRICE_DEVIATION","TOKEN_NOT_ALLOWLISTED","OWNER_APPROVED","OWNER_REJECTED","REVIEW_EXPIRED"];
