@@ -382,3 +382,140 @@ describe("StockGate", function () {
     expect(await gate.symbolSpent(agent.address, await aapl.getAddress())).to.equal(U(500));
   });
 });
+
+describe("evidence bundle (navigator-verdict)", function () {
+  const {
+    buildBundle, evId, digestOf, fetchNavigatorVerdict, navigatorVerdictDetail,
+  } = require("../agent/evidence");
+
+  const token = {
+    symbol: "ANTc",
+    contract_address: "0xb20000000000000000000016e38FD364d271Ba28",
+    nav_price: 119.405,
+    multiplier: 1,
+    total_supply: 13269.90071561,
+    paused_features: [],
+  };
+  const policy = { perTradeCap: 500, symbolCap: 800, dailyCap: 1000, approvalThreshold: 300 };
+  const baseOpts = {
+    notionalUsd: 20,
+    quoteOut: 20 / 119.405,
+    venuePriceUsd: 119.405,
+    feedPriceUsd: 119.405,
+    policy,
+  };
+  const signedBody = {
+    verdict: "ok",
+    symbol: "ANTc",
+    side: "buy",
+    sizeUsd: 20,
+    report: {
+      sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      sig: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      keyId: "nav-report-2026-12",
+      signedAt: "2026-12-10T00:50:45.624Z",
+      alg: "Ed25519",
+    },
+  };
+
+  const prevEnv = process.env.NAVIGATOR_EVIDENCE_ENABLED;
+  afterEach(function () {
+    if (prevEnv === undefined) delete process.env.NAVIGATOR_EVIDENCE_ENABLED;
+    else process.env.NAVIGATOR_EVIDENCE_ENABLED = prevEnv;
+  });
+
+  function jsonFetch(body, status = 200) {
+    return async () => ({
+      ok: status >= 200 && status < 300,
+      status,
+      json: async () => body,
+    });
+  }
+
+  function hangFetch() {
+    return (_url, init) => new Promise((_resolve, reject) => {
+      if (init && init.signal) {
+        init.signal.addEventListener("abort", () => {
+          const err = new Error("The operation was aborted");
+          err.name = "AbortError";
+          reject(err);
+        });
+      }
+    });
+  }
+
+  it("disabled by default: four evidence kinds, fetch never called", async function () {
+    delete process.env.NAVIGATOR_EVIDENCE_ENABLED;
+    let fetched = false;
+    const bundle = await buildBundle(token, {
+      ...baseOpts,
+      fetch: async () => { fetched = true; return { ok: true, status: 200, json: async () => signedBody }; },
+    });
+    expect(fetched).to.equal(false);
+    expect(bundle.items.map((i) => i.kind)).to.deep.equal([
+      "api-nav", "chainlink-feed", "quote-check", "risk-check",
+    ]);
+    expect(bundle.evidenceIds).to.have.length(4);
+    expect(bundle.digest).to.equal(digestOf(bundle.evidenceIds));
+  });
+
+  it("enabled with a mocked signed verdict: fifth kind hashes into the digest", async function () {
+    process.env.NAVIGATOR_EVIDENCE_ENABLED = "true";
+    let calledUrl = null;
+    const bundle = await buildBundle(token, {
+      ...baseOpts,
+      fetch: async (url) => {
+        calledUrl = url;
+        return jsonFetch(signedBody)();
+      },
+    });
+    expect(calledUrl).to.include("/api/guard");
+    expect(calledUrl).to.include("signed=1");
+    expect(calledUrl).to.include("token=ANTc");
+    expect(calledUrl).to.include("sizeUsd=20");
+    expect(calledUrl).to.include("side=buy");
+    expect(bundle.items.map((i) => i.kind)).to.deep.equal([
+      "api-nav", "chainlink-feed", "quote-check", "risk-check", "navigator-verdict",
+    ]);
+    const nav = bundle.items[4];
+    expect(nav.detail.verdict).to.equal("ok");
+    expect(nav.detail.sig).to.equal(signedBody.report.sig);
+    expect(nav.detail.keyId).to.equal("nav-report-2026-12");
+    expect(nav.detail.alg).to.equal("Ed25519");
+    expect(bundle.evidenceIds).to.have.length(5);
+    expect(bundle.evidenceIds[4]).to.equal(evId(`navigator-verdict:${token.symbol}:${JSON.stringify(nav.detail)}`));
+    expect(bundle.digest).to.equal(digestOf(bundle.evidenceIds));
+    expect(bundle.digest).to.not.equal(digestOf(bundle.evidenceIds.slice(0, 4)));
+  });
+
+  it("enabled but unreachable or unsigned: fail-open with a warning, four kinds", async function () {
+    process.env.NAVIGATOR_EVIDENCE_ENABLED = "true";
+    const warns = [];
+    const orig = console.warn;
+    console.warn = (...args) => warns.push(args.join(" "));
+    try {
+      const timedOut = await buildBundle(token, {
+        ...baseOpts, timeoutMs: 25, fetch: hangFetch(),
+      });
+      expect(timedOut.items.map((i) => i.kind)).to.deep.equal([
+        "api-nav", "chainlink-feed", "quote-check", "risk-check",
+      ]);
+
+      const geoBlocked = await buildBundle(token, {
+        ...baseOpts, fetch: jsonFetch({ error: "unavailable" }, 451),
+      });
+      expect(geoBlocked.items).to.have.length(4);
+
+      const unsigned = await fetchNavigatorVerdict("ANTc", 20, {
+        fetch: jsonFetch({ verdict: "ok", report: null }),
+      });
+      expect(unsigned).to.equal(null);
+      expect(navigatorVerdictDetail({ verdict: "ok", report: null }, "x")).to.equal(null);
+    } finally {
+      console.warn = orig;
+    }
+    expect(warns.some((w) => w.includes("navigator-verdict skipped"))).to.equal(true);
+    expect(warns.some((w) => /timed out/i.test(w))).to.equal(true);
+    expect(warns.some((w) => w.includes("HTTP 451"))).to.equal(true);
+  });
+});

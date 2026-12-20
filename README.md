@@ -22,16 +22,18 @@ audit trail cannot be quietly rewritten.
 ## How it works
 
 1. **Evidence (offchain agent).** For each intent the agent builds an
-   evidence bundle from live, verifiable sources:
-   - Coinbase Tokenized Stocks API record (`nav_price`, multiplier, supply,
-     pause state) — public, read-only, no key:
-     `https://api.coinbase.com/v1/tokenized-stocks`
-   - Chainlink NAV feed answer read onchain from Base mainnet
-   - Venue quote vs reference price deviation
-   - Risk snapshot against the agent's policy caps
+   evidence bundle from live, verifiable sources (see the table below).
    Each item is hashed into an evidence ID; the bundle digest is submitted
    with the intent. If API NAV and Chainlink disagree beyond tolerance the
    bundle is marked contradictory and a verifier can flag it onchain.
+
+   | Kind | What it records | Required |
+   |---|---|---|
+   | `api-nav` | Coinbase Tokenized Stocks API record (`nav_price`, multiplier, supply, pause state) — public, read-only, no key: `https://api.coinbase.com/v1/tokenized-stocks` | yes |
+   | `chainlink-feed` | Chainlink NAV feed answer read onchain from Base mainnet (read-only `eth_call`) | when a feed is listed for the token |
+   | `quote-check` | Venue quote vs evidence reference price (deviation in bps) | yes |
+   | `risk-check` | Notional vs the agent's policy caps (per-trade, per-symbol, daily, approval threshold) | yes |
+   | `navigator-verdict` | Optional read-only [NAVigator](https://github.com/DeepFriedDog/NAVigator) Ed25519-signed swap-guard verdict for the token/notional (`GET /api/guard?token=&side=buy&sizeUsd=&signed=1`). Includes the verdict, signature and `keyId`. Public key: `https://navigator-stocks.up.railway.app/.well-known/navigator-report-key.json`. Off unless `NAVIGATOR_EVIDENCE_ENABLED=true`; unreachable/timeout **fails open** with a warning so existing runs never break. | no |
 2. **Gate (onchain).** `StockGate` escrows the USDC, checks evidence
    integrity (count, digest, duplicates, reuse), hard caps (per-trade,
    per-symbol cumulative — split orders still add up), price sanity (AMM
@@ -73,8 +75,10 @@ audit trail cannot be quietly rewritten.
 ## Run it
 
 ```bash
-npm test                                   # 27 contract tests
+npm test                                   # 27 contract tests + evidence-builder coverage
 node agent/evidence.js                     # live evidence demo vs Coinbase API + Chainlink
+# optional 5th evidence kind (fail-open if NAVigator is unreachable):
+# NAVIGATOR_EVIDENCE_ENABLED=true node agent/evidence.js
 npx hardhat node                           # local chain (separate terminal)
 npx hardhat run scripts/deploy.js --network localhost
 npx hardhat run scripts/demo-loop.js --network localhost   # writes docs/DEMO_EVIDENCE.md
@@ -87,9 +91,9 @@ npx hardhat run scripts/deploy.js --network baseSepolia    # needs faucet ETH on
 - `contracts/MockStockToken.sol` — B20-style mock stock token (ERC-8056 multiplier surface)
 - `contracts/MockStockAMM.sol` — constant-price testnet venue
 - `contracts/MockUSD.sol` — 6-decimal test USDC
-- `agent/evidence.js` — evidence bundle builder (Coinbase API + Chainlink)
+- `agent/evidence.js` — evidence bundle builder (Coinbase API + Chainlink + optional NAVigator signed verdict)
 - `scripts/deploy.js`, `scripts/demo-loop.js` — deploy + 9-scenario demo
-- `test/stockgate.test.js` — 27 tests covering every decision path plus edge cases (deviation boundary, split-order accumulation to the exact symbol cap, reject/expiry refunds with evidence reuse, 24h window roll, receipt-hash recompute)
+- `test/stockgate.test.js` — 27 contract tests covering every decision path plus edge cases, and evidence-builder tests for the optional `navigator-verdict` kind (enabled/mocked and disabled/fail-open)
 - `docs/DEMO_EVIDENCE.md` — latest demo run with tx hashes
 
 ## Safety notes
