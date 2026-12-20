@@ -102,21 +102,31 @@ function navigatorEvidenceEnabled(opts = {}) {
   return v === "true" || v === "1" || v === "yes";
 }
 
-/** Pull the signed fields we hash into the bundle; unsigned/incomplete bodies are skipped. */
+/**
+ * Normalized summary plus the complete signed response.
+ *
+ * NAVigator signs the canonical JSON of the full result with
+ * `report = { keyId, signedAt, alg }` (sha256 and sig stripped). A verifier
+ * therefore needs the original body, not a projected subset, to recompute
+ * sha256 and check the Ed25519 signature. `source` is a StockGate annotation
+ * and is not part of the signed document.
+ */
 function navigatorVerdictDetail(body, source) {
   const report = body && body.report;
   if (!body || body.verdict == null || !report || !report.sig || !report.keyId) return null;
+  const payload = JSON.parse(JSON.stringify(body));
   return {
     source,
-    symbol: body.symbol ?? null,
-    side: body.side ?? "buy",
-    sizeUsd: body.sizeUsd ?? null,
-    verdict: body.verdict,
+    symbol: payload.symbol ?? null,
+    side: payload.side ?? "buy",
+    sizeUsd: payload.sizeUsd ?? null,
+    verdict: payload.verdict,
     keyId: report.keyId,
     alg: report.alg ?? "Ed25519",
     sig: report.sig,
     sha256: report.sha256 ?? null,
     signedAt: report.signedAt ?? null,
+    payload,
   };
 }
 

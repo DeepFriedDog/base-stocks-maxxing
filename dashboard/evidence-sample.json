@@ -67,7 +67,25 @@
           "alg": "Ed25519",
           "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "signedAt": "2026-12-10T00:50:45.624Z"
+          "signedAt": "2026-12-10T00:50:45.624Z",
+          "payload": {
+            "verdict": "ok",
+            "symbol": "ANTc",
+            "side": "buy",
+            "sizeUsd": 20,
+            "token": "0xb20000000000000000000016e38FD364d271Ba28",
+            "reasons": [{ "code": "PRICE_VS_FAIR", "level": "info", "text": "within ok band" }],
+            "fairValue": { "price": 119.405, "source": "HL_ORACLE", "label": null, "flags": [] },
+            "executable": { "avgPx": 119.405, "costVsFairBps": 0, "canFill": true },
+            "disclaimer": "Price-quality check only. Not investment advice.",
+            "report": {
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "keyId": "nav-report-2026-12",
+              "signedAt": "2026-12-10T00:50:45.624Z",
+              "alg": "Ed25519"
+            }
+          }
         }
       }
     ],
@@ -76,9 +94,9 @@
       "0x76d63a7c96771071b0b37a203a8c7a902cbd7fd98a0f1d1d79694d3d9323e33c",
       "0x7cd093b5aaa2833d6a966212f79481647c54c81c44f7d562339ca09ab021099a",
       "0x8a3c7118c56a101717d428b36ce73a3a4ffeeeffac707b1ac426e29ad88ff14f",
-      "0x6feb3bd45aaa974280f91dd26862d34dbf6d3f0ee7d015a464efe14bf3474e93"
+      "0xab78b3053cafe1e2d02d2b4f1180295524cf0141e3eee037e1d33430f8f12a85"
     ],
-    "digest": "0x4a23eccaf31cd58ffd1645e5315a7d6f8b8e6e3b479fb83c6beb534fcfaa3b2a",
+    "digest": "0x880ac39925035d99f0a553f90b268ac09bd519844d698f13c7f3504788a70fc0",
     "contradictory": false
   }
 }

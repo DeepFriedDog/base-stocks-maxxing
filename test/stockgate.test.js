@@ -387,6 +387,7 @@ describe("evidence bundle (navigator-verdict)", function () {
   const {
     buildBundle, evId, digestOf, fetchNavigatorVerdict, navigatorVerdictDetail,
   } = require("../agent/evidence");
+  const { createHash, generateKeyPairSync, sign, verify } = require("node:crypto");
 
   const token = {
     symbol: "ANTc",
@@ -404,11 +405,18 @@ describe("evidence bundle (navigator-verdict)", function () {
     feedPriceUsd: 119.405,
     policy,
   };
+  // Extra fields beyond the 10-field summary: NAVigator signs the full body,
+  // so stripping these would make sha256 / Ed25519 verification impossible.
   const signedBody = {
     verdict: "ok",
     symbol: "ANTc",
     side: "buy",
     sizeUsd: 20,
+    token: "0xb20000000000000000000016e38FD364d271Ba28",
+    reasons: [{ code: "PRICE_VS_FAIR", level: "info", text: "within ok band" }],
+    fairValue: { price: 119.4, source: "HL_ORACLE", label: null, flags: [] },
+    executable: { avgPx: 119.41, costVsFairBps: 0.8, canFill: true },
+    disclaimer: "Price-quality check only. Not investment advice.",
     report: {
       sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       sig: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
@@ -417,6 +425,19 @@ describe("evidence bundle (navigator-verdict)", function () {
       alg: "Ed25519",
     },
   };
+
+  /** NAVigator canonical JSON: sorted keys, no whitespace, undefined dropped. */
+  function canonicalJson(v) {
+    if (v === null || v === undefined) return "null";
+    if (typeof v === "number") return Number.isFinite(v) ? JSON.stringify(v) : "null";
+    if (typeof v === "string" || typeof v === "boolean") return JSON.stringify(v);
+    if (Array.isArray(v)) return "[" + v.map((x) => canonicalJson(x === undefined ? null : x)).join(",") + "]";
+    if (typeof v === "object") {
+      return "{" + Object.keys(v).filter((k) => v[k] !== undefined).sort()
+        .map((k) => JSON.stringify(k) + ":" + canonicalJson(v[k])).join(",") + "}";
+    }
+    return "null";
+  }
 
   const prevEnv = process.env.NAVIGATOR_EVIDENCE_ENABLED;
   afterEach(function () {
@@ -482,6 +503,10 @@ describe("evidence bundle (navigator-verdict)", function () {
     expect(nav.detail.sig).to.equal(signedBody.report.sig);
     expect(nav.detail.keyId).to.equal("nav-report-2026-12");
     expect(nav.detail.alg).to.equal("Ed25519");
+    expect(nav.detail.payload).to.deep.equal(signedBody);
+    expect(nav.detail.payload.reasons).to.deep.equal(signedBody.reasons);
+    expect(nav.detail.payload.fairValue).to.deep.equal(signedBody.fairValue);
+    expect(nav.detail.payload.executable).to.deep.equal(signedBody.executable);
     expect(bundle.evidenceIds).to.have.length(5);
     expect(bundle.evidenceIds[4]).to.equal(evId(`navigator-verdict:${token.symbol}:${JSON.stringify(nav.detail)}`));
     expect(bundle.digest).to.equal(digestOf(bundle.evidenceIds));
@@ -517,5 +542,48 @@ describe("evidence bundle (navigator-verdict)", function () {
     expect(warns.some((w) => w.includes("navigator-verdict skipped"))).to.equal(true);
     expect(warns.some((w) => /timed out/i.test(w))).to.equal(true);
     expect(warns.some((w) => w.includes("HTTP 451"))).to.equal(true);
+  });
+
+  it("preserves the full signed payload so Ed25519 verification works", async function () {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const unsigned = {
+      verdict: "ok",
+      symbol: "ANTc",
+      side: "buy",
+      sizeUsd: 20,
+      token: token.contract_address,
+      reasons: [{ code: "PRICE_VS_FAIR", level: "info", text: "within ok band" }],
+      fairValue: { price: 119.4, source: "HL_ORACLE", flags: ["NAV_HELD"] },
+      executable: { avgPx: 119.41, costVsFairBps: 0.8, canFill: true, amountOut: 0.1675 },
+      session: { phase: "closed", label: "US weekend", marketOpen: false },
+      disclaimer: "Price-quality check only. Not investment advice.",
+    };
+    const meta = { keyId: "nav-report-2026-12", signedAt: "2026-12-10T00:50:45.624Z", alg: "Ed25519" };
+    const digest = createHash("sha256").update(canonicalJson({ ...unsigned, report: meta })).digest();
+    const liveBody = {
+      ...unsigned,
+      report: { ...meta, sha256: digest.toString("hex"), sig: sign(null, digest, privateKey).toString("base64") },
+    };
+
+    process.env.NAVIGATOR_EVIDENCE_ENABLED = "true";
+    const bundle = await buildBundle(token, { ...baseOpts, fetch: jsonFetch(liveBody) });
+    const stored = bundle.items.find((i) => i.kind === "navigator-verdict").detail.payload;
+    expect(stored).to.deep.equal(liveBody);
+    expect(stored.reasons).to.have.length(1);
+    expect(stored.fairValue.flags).to.deep.equal(["NAV_HELD"]);
+    expect(stored.session.phase).to.equal("closed");
+
+    const { sha256, sig, ...storedMeta } = stored.report;
+    const { report: _drop, ...storedBody } = stored;
+    const recomputed = createHash("sha256").update(canonicalJson({ ...storedBody, report: storedMeta })).digest();
+    expect(recomputed.toString("hex")).to.equal(sha256);
+    expect(verify(null, recomputed, publicKey, Buffer.from(sig, "base64"))).to.equal(true);
+
+    // A 10-field projection is not the signed document: its digest cannot match.
+    const projected = {
+      symbol: stored.symbol, side: stored.side, sizeUsd: stored.sizeUsd, verdict: stored.verdict, report: storedMeta,
+    };
+    const projectedDigest = createHash("sha256").update(canonicalJson(projected)).digest("hex");
+    expect(projectedDigest).to.not.equal(sha256);
   });
 });

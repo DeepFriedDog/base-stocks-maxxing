@@ -33,7 +33,7 @@ audit trail cannot be quietly rewritten.
    | `chainlink-feed` | Chainlink NAV feed answer read onchain from Base mainnet (read-only `eth_call`) | when a feed is listed for the token |
    | `quote-check` | Venue quote vs evidence reference price (deviation in bps) | yes |
    | `risk-check` | Notional vs the agent's policy caps (per-trade, per-symbol, daily, approval threshold) | yes |
-   | `navigator-verdict` | Optional read-only [NAVigator](https://github.com/DeepFriedDog/NAVigator) Ed25519-signed swap-guard verdict for the token/notional (`GET /api/guard?token=&side=buy&sizeUsd=&signed=1`). Includes the verdict, signature and `keyId`. Public key: `https://navigator-stocks.up.railway.app/.well-known/navigator-report-key.json`. Off unless `NAVIGATOR_EVIDENCE_ENABLED=true`; unreachable/timeout **fails open** with a warning so existing runs never break. | no |
+   | `navigator-verdict` | Optional read-only [NAVigator](https://github.com/DeepFriedDog/NAVigator) Ed25519-signed swap-guard verdict for the token/notional (`GET /api/guard?token=&side=buy&sizeUsd=&signed=1`). Stores a normalized summary (verdict, `sig`, `keyId`) **and** the complete signed response payload so a verifier can recompute `sha256` and check the Ed25519 signature. Public key: `https://navigator-stocks.up.railway.app/.well-known/navigator-report-key.json`. Off unless `NAVIGATOR_EVIDENCE_ENABLED=true`; unreachable/timeout **fails open** with a warning so existing runs never break. | no |
 2. **Gate (onchain).** `StockGate` escrows the USDC, checks evidence
    integrity (count, digest, duplicates, reuse), hard caps (per-trade,
    per-symbol cumulative — split orders still add up), price sanity (AMM
