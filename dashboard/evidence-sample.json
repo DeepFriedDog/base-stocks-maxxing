@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-10T00:50:45.624Z",
-  "note": "Sample evidence bundle produced by agent/evidence.js from live Coinbase Tokenized Stocks API + Chainlink NAV feed data (Base mainnet, read-only). Testnet demo only.",
+  "note": "Sample evidence bundle produced by agent/evidence.js from live Coinbase Tokenized Stocks API + Chainlink NAV feed data (Base mainnet, read-only), plus the optional navigator-verdict kind (NAVIGATOR_EVIDENCE_ENABLED=true). The navigator-verdict signature here is a shape sample, not a live signed report. Testnet demo only. Public key: https://navigator-stocks.up.railway.app/.well-known/navigator-report-key.json",
   "chainlinkFeed": {
     "feed": "0xeEDc7412E991a3F2BD693eb2aC7fB0F27d4660dA",
     "price": 119.405,
@@ -54,15 +54,49 @@
           "dailyCap": 1000,
           "approvalThreshold": 300
         }
+      },
+      {
+        "kind": "navigator-verdict",
+        "detail": {
+          "source": "https://navigator-stocks.up.railway.app/api/guard",
+          "symbol": "ANTc",
+          "side": "buy",
+          "sizeUsd": 20,
+          "verdict": "ok",
+          "keyId": "nav-report-2026-12",
+          "alg": "Ed25519",
+          "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "signedAt": "2026-12-10T00:50:45.624Z",
+          "payload": {
+            "verdict": "ok",
+            "symbol": "ANTc",
+            "side": "buy",
+            "sizeUsd": 20,
+            "token": "0xb20000000000000000000016e38FD364d271Ba28",
+            "reasons": [{ "code": "PRICE_VS_FAIR", "level": "info", "text": "within ok band" }],
+            "fairValue": { "price": 119.405, "source": "HL_ORACLE", "label": null, "flags": [] },
+            "executable": { "avgPx": 119.405, "costVsFairBps": 0, "canFill": true },
+            "disclaimer": "Price-quality check only. Not investment advice.",
+            "report": {
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "sig": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "keyId": "nav-report-2026-12",
+              "signedAt": "2026-12-10T00:50:45.624Z",
+              "alg": "Ed25519"
+            }
+          }
+        }
       }
     ],
     "evidenceIds": [
       "0x4117a9e488d327ffae0e6b79c4984e7cec367c62acb4b5fe965b17ffc7e99d99",
       "0x76d63a7c96771071b0b37a203a8c7a902cbd7fd98a0f1d1d79694d3d9323e33c",
       "0x7cd093b5aaa2833d6a966212f79481647c54c81c44f7d562339ca09ab021099a",
-      "0x8a3c7118c56a101717d428b36ce73a3a4ffeeeffac707b1ac426e29ad88ff14f"
+      "0x8a3c7118c56a101717d428b36ce73a3a4ffeeeffac707b1ac426e29ad88ff14f",
+      "0xab78b3053cafe1e2d02d2b4f1180295524cf0141e3eee037e1d33430f8f12a85"
     ],
-    "digest": "0x5c0e148e29ecf9042fccbf1eb546a99fe5b371a928c66bad854b33f132580f75",
+    "digest": "0x880ac39925035d99f0a553f90b268ac09bd519844d698f13c7f3504788a70fc0",
     "contradictory": false
   }
 }

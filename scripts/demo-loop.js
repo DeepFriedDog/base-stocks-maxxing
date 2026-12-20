@@ -56,7 +56,7 @@ async function main() {
     if (feedAddr) {
       try { feedPriceUsd = (await readFeed(feedAddr)).price; } catch { /* feed optional */ }
     }
-    const bundle = buildBundle(rec, {
+    const bundle = await buildBundle(rec, {
       notionalUsd,
       quoteOut,
       venuePriceUsd: tweak.venuePriceUsd ?? venuePrice,

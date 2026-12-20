@@ -6,13 +6,17 @@
  * each hashed into an evidence ID the StockGate contract can count,
  * deduplicate and burn:
  *
- *   1. api-nav        — Coinbase Tokenized Stocks API record for the token
- *                       (nav_price, multiplier, total_supply, paused state)
- *   2. chainlink-feed — Chainlink NAV feed address + latest answer read
- *                       onchain from Base mainnet (read-only eth_call)
- *   3. quote-check    — venue quote vs reference price deviation computed
- *                       offchain before submission
- *   4. risk-check     — notional vs the agent's policy caps snapshot
+ *   1. api-nav             — Coinbase Tokenized Stocks API record for the token
+ *                            (nav_price, multiplier, total_supply, paused state)
+ *   2. chainlink-feed      — Chainlink NAV feed address + latest answer read
+ *                            onchain from Base mainnet (read-only eth_call)
+ *   3. quote-check         — venue quote vs reference price deviation computed
+ *                            offchain before submission
+ *   4. risk-check          — notional vs the agent's policy caps snapshot
+ *   5. navigator-verdict   — optional, off by default. When
+ *                            NAVIGATOR_EVIDENCE_ENABLED=true, a read-only
+ *                            Ed25519-signed NAVigator swap-guard verdict for
+ *                            the token/notional. Fail-open on timeout/error.
  *
  * If the API NAV and the Chainlink answer disagree beyond tolerance, the
  * bundle is marked contradictory: the agent still submits (the gate will
@@ -22,11 +26,18 @@
  *   GET https://api.coinbase.com/v1/tokenized-stocks
  *   GET https://api.coinbase.com/v1/tokenized-stocks/nav-feeds
  * Docs: https://docs.base.org/sdks/tokenized-stocks/overview
+ *
+ * Optional NAVigator signed verdict (NAVIGATOR_EVIDENCE_ENABLED=true):
+ *   GET https://navigator-stocks.up.railway.app/api/guard?token=&side=buy&sizeUsd=&signed=1
+ *   Public Ed25519 key: https://navigator-stocks.up.railway.app/.well-known/navigator-report-key.json
  */
 const { ethers } = require("ethers");
 
 const API_BASE = "https://api.coinbase.com/v1/tokenized-stocks";
 const BASE_RPC = process.env.BASE_RPC_URL || "https://mainnet.base.org";
+const NAVIGATOR_BASE = process.env.NAVIGATOR_BASE_URL || "https://navigator-stocks.up.railway.app";
+const NAVIGATOR_KEY_PATH = "/.well-known/navigator-report-key.json";
+const NAVIGATOR_TIMEOUT_MS = Number(process.env.NAVIGATOR_TIMEOUT_MS || 2500);
 
 const AGGREGATOR_ABI = [
   "function latestRoundData() view returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)",
@@ -85,13 +96,83 @@ async function readFeed(feedAddress) {
 const evId = (label) => ethers.keccak256(ethers.toUtf8Bytes(label));
 const digestOf = (ids) => ethers.keccak256(ethers.solidityPacked(ids.map(() => "bytes32"), ids));
 
+function navigatorEvidenceEnabled(opts = {}) {
+  if (typeof opts.navigatorEnabled === "boolean") return opts.navigatorEnabled;
+  const v = String(process.env.NAVIGATOR_EVIDENCE_ENABLED || "").trim().toLowerCase();
+  return v === "true" || v === "1" || v === "yes";
+}
+
+/**
+ * Normalized summary plus the complete signed response.
+ *
+ * NAVigator signs the canonical JSON of the full result with
+ * `report = { keyId, signedAt, alg }` (sha256 and sig stripped). A verifier
+ * therefore needs the original body, not a projected subset, to recompute
+ * sha256 and check the Ed25519 signature. `source` is a StockGate annotation
+ * and is not part of the signed document.
+ */
+function navigatorVerdictDetail(body, source) {
+  const report = body && body.report;
+  if (!body || body.verdict == null || !report || !report.sig || !report.keyId) return null;
+  const payload = JSON.parse(JSON.stringify(body));
+  return {
+    source,
+    symbol: payload.symbol ?? null,
+    side: payload.side ?? "buy",
+    sizeUsd: payload.sizeUsd ?? null,
+    verdict: payload.verdict,
+    keyId: report.keyId,
+    alg: report.alg ?? "Ed25519",
+    sig: report.sig,
+    sha256: report.sha256 ?? null,
+    signedAt: report.signedAt ?? null,
+    payload,
+  };
+}
+
+/**
+ * Read-only GET of NAVigator's signed swap-guard verdict.
+ * Fail-open: network errors, HTTP errors, timeouts, and unsigned bodies
+ * log a warning and return null so existing runs never throw.
+ */
+async function fetchNavigatorVerdict(symbol, sizeUsd, opts = {}) {
+  const fetchFn = opts.fetch || globalThis.fetch;
+  const timeoutMs = opts.timeoutMs ?? NAVIGATOR_TIMEOUT_MS;
+  const base = String(opts.navigatorBaseUrl || NAVIGATOR_BASE).replace(/\/$/, "");
+  const side = opts.side || "buy";
+  const source = `${base}/api/guard`;
+  const url = `${source}?token=${encodeURIComponent(symbol)}&side=${encodeURIComponent(side)}&sizeUsd=${encodeURIComponent(sizeUsd)}&signed=1`;
+  if (typeof fetchFn !== "function") {
+    console.warn("[stockgate] navigator-verdict skipped: fetch is not available");
+    return null;
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetchFn(url, { headers: { accept: "application/json" }, signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json();
+    const detail = navigatorVerdictDetail(body, source);
+    if (!detail) throw new Error("unsigned or incomplete signed verdict");
+    return detail;
+  } catch (err) {
+    const timedOut = err && (err.name === "AbortError" || err.code === "ABORT_ERR");
+    const msg = timedOut ? `timed out after ${timeoutMs}ms` : (err && err.message) || String(err);
+    console.warn(`[stockgate] navigator-verdict skipped: NAVigator unreachable (${msg})`);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Build an evidence bundle for one trade intent.
  * @param {object} token  API record for the tokenized stock
- * @param {object} opts   { notionalUsd, quoteOut (shares), venuePriceUsd, policy, feedPriceUsd?, toleranceBps }
+ * @param {object} opts   { notionalUsd, quoteOut (shares), venuePriceUsd, policy, feedPriceUsd?, toleranceBps,
+ *                          navigatorEnabled?, navigatorVerdict?, fetch?, timeoutMs? }
  * @returns bundle with evidenceIds, digest, refPrice (USDC 6dp), items, contradictory flag
  */
-function buildBundle(token, opts) {
+async function buildBundle(token, opts) {
   const items = [];
   const refPriceUsd = token.nav_price ?? opts.venuePriceUsd;
   if (!refPriceUsd) throw new Error(`No reference price for ${token.symbol}`);
@@ -142,6 +223,13 @@ function buildBundle(token, opts) {
     },
   });
 
+  if (opts.navigatorVerdict) {
+    items.push({ kind: "navigator-verdict", detail: opts.navigatorVerdict });
+  } else if (navigatorEvidenceEnabled(opts)) {
+    const detail = await fetchNavigatorVerdict(token.symbol, opts.notionalUsd, opts);
+    if (detail) items.push({ kind: "navigator-verdict", detail });
+  }
+
   const evidenceIds = items.map((it) => evId(`${it.kind}:${token.symbol}:${JSON.stringify(it.detail)}`));
   return {
     symbol: token.symbol,
@@ -156,7 +244,10 @@ function buildBundle(token, opts) {
   };
 }
 
-module.exports = { listTokens, navFeeds, readFeed, buildBundle, evId, digestOf, API_BASE };
+module.exports = {
+  listTokens, navFeeds, readFeed, buildBundle, evId, digestOf, API_BASE,
+  NAVIGATOR_BASE, NAVIGATOR_KEY_PATH, navigatorEvidenceEnabled, fetchNavigatorVerdict, navigatorVerdictDetail,
+};
 
 if (require.main === module) {
   (async () => {
@@ -176,7 +267,7 @@ if (require.main === module) {
       console.log(`Feed read ${first.symbol}: $${feed.price} updatedAt=${feed.updatedAt} round=${feed.roundId}`);
     }
     if (sample[0]) {
-      const bundle = buildBundle(sample[0], {
+      const bundle = await buildBundle(sample[0], {
         notionalUsd: 100,
         quoteOut: 100 / sample[0].nav_price,
         venuePriceUsd: sample[0].nav_price,

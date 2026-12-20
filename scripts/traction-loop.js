@@ -72,7 +72,7 @@ async function main() {
   if (feedAddr) {
     try { feedPriceUsd = (await readFeed(feedAddr)).price; } catch { /* feed optional */ }
   }
-  const bundle = buildBundle(rec, { notionalUsd, quoteOut, venuePriceUsd: venuePrice, feedPriceUsd, policy });
+  const bundle = await buildBundle(rec, { notionalUsd, quoteOut, venuePriceUsd: venuePrice, feedPriceUsd, policy });
   bundle.evidenceIds = bundle.evidenceIds.map((id, i) => evId(`${id}:traction${Date.now()}:${i}`));
   bundle.digest = digestOf(bundle.evidenceIds);
 

@@ -48,7 +48,7 @@ async function main() {
     let feedPriceUsd = null, feedAddr = null;
     const fa = rec.contract_address && feeds.get(rec.contract_address.toLowerCase());
     if (fa) { feedAddr = fa; try { feedPriceUsd = (await readFeed(fa)).price; } catch { /* optional */ } }
-    const bundle = buildBundle(rec, { notionalUsd, quoteOut, venuePriceUsd: venuePrice, feedPriceUsd, policy });
+    const bundle = await buildBundle(rec, { notionalUsd, quoteOut, venuePriceUsd: venuePrice, feedPriceUsd, policy });
     bundle.evidenceIds = bundle.evidenceIds.map((id, i) => evId(`${id}:video${Date.now()}:${nonce}:${i}`));
     bundle.digest = digestOf(bundle.evidenceIds);
     nonce++;
